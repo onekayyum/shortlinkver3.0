@@ -1,1 +1,17 @@
-[]
+[
+  {
+    "id": "global_settings",
+    "createdAt": "2026-04-22T17:51:20.834Z",
+    "updatedAt": "2026-04-22T17:51:20.834Z",
+    "smtp": {
+      "enabled": false,
+      "host": "",
+      "port": 587,
+      "email": "",
+      "password": ""
+    },
+    "features": {
+      "publicRegistration": true
+    }
+  }
+]

@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { Copy, Pencil, Trash2, BarChart3, Search } from 'lucide-react';
 import LinkEditModal from '@/components/LinkEditModal';
 import LinkStatsModal from '@/components/LinkStatsModal';
+import { getShortUrl } from '@/lib/url';
 
 export default function LinksPage() {
   const [links, setLinks] = useState<any[]>([]);
@@ -33,8 +34,6 @@ export default function LinksPage() {
   useEffect(() => {
     fetchLinks();
   }, [search, sortBy, order, page]);
-
-  const getShortUrl = (link: any) => `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000'}/${link.shortCode || (link.slug ? `${link.slug}/${link.uniqueId}` : link.uniqueId)}`;
 
   const copyLink = async (link: any) => {
     await navigator.clipboard.writeText(getShortUrl(link));

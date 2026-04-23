@@ -22,7 +22,7 @@ export default function RootLayout({
         <AuthWrapper>
           {children}
         </AuthWrapper>
-        {/* We need to install react-hot-toast if we use it, wait I'll use simple custom toast or install it */}
+        <Toaster position="top-right" />
       </body>
     </html>
   );

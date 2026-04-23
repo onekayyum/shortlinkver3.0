@@ -14,7 +14,14 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     if (!isLoading) {
-      const isPublicRoute = pathname === '/' || pathname === '/login' || pathname === '/signup' || pathname.startsWith('/protected') || pathname.startsWith('/expired');
+      const isPublicRoute =
+        pathname === '/' ||
+        pathname === '/login' ||
+        pathname === '/signup' ||
+        pathname.startsWith('/protected') ||
+        pathname.startsWith('/expired') ||
+        pathname.startsWith('/bio/') ||
+        pathname.startsWith('/u/');
       
       if (!isAuthenticated && !isPublicRoute) {
         router.push('/login');

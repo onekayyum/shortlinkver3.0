@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { Users } = require('../db/db');
 
-const requireAuth = (req, res, next) => {
+const requireAuth = async (req, res, next) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
 
   if (!token) {
@@ -14,7 +14,7 @@ const requireAuth = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
-    const user = Users.findOne({ id: decoded.userId });
+    const user = await Users.findOne({ id: decoded.userId });
 
     if (!user) {
       console.warn('[auth][middleware] Token user not found', { userId: decoded.userId });

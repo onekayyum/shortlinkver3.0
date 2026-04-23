@@ -15,7 +15,7 @@ export default function ApiPage() {
   const analyticsEndpoint = 'GET /links/api/analytics';
   const headersExample = '{\n  "x-api-key": "YOUR_API_KEY",\n  "Content-Type": "application/json"\n}';
   const createRequestExample = '{\n  "originalUrl": "https://example.com",\n  "customSlug": "campaign"\n}';
-  const createResponseExample = '{\n  "link": {\n    "shortCode": "campaign/Ab12CdE",\n    "uniqueId": "Ab12CdE"\n  }\n}';
+  const createResponseExample = '{\n  "link": {\n    "shortCode": "campaign/-/Ab12CdE",\n    "uniqueId": "Ab12CdE"\n  }\n}';
   const analyticsResponseExample = '{\n  "totalLinks": 12,\n  "totalClicks": 348\n}';
 
   return (

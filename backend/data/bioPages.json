@@ -1,0 +1,25 @@
+[
+  {
+    "id": "4840ba67-6fa7-4a55-9fd2-90f8f5f42cc5",
+    "createdAt": "2026-04-23T12:38:54.053Z",
+    "updatedAt": "2026-04-23T12:38:54.053Z",
+    "userId": "128c67e6-e122-4516-8d5a-f148e6fba888",
+    "username": "admin",
+    "title": "what happned",
+    "description": "nothing happened",
+    "profileImage": "https://picsum.photos/200/300",
+    "theme": {
+      "accentLabel": ""
+    },
+    "links": [
+      {
+        "id": "1776947934051-0",
+        "title": "google",
+        "url": "https://google.com",
+        "icon": "⭐",
+        "order": 0
+      }
+    ],
+    "isPublished": true
+  }
+]

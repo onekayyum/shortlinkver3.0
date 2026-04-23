@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node tests/feature-tests.js"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +24,7 @@
     "geoip-lite": "^1.4.10",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.19.2",
     "morgan": "^1.10.1",
     "ua-parser-js": "^2.0.9",
     "uuid": "^14.0.0"

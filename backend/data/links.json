@@ -1,1 +1,118 @@
-[]
+[
+  {
+    "id": "82409faf-4ce7-4122-be2c-d228278416e7",
+    "createdAt": "2026-04-22T17:49:50.562Z",
+    "updatedAt": "2026-04-22T17:50:22.725Z",
+    "userId": "128c67e6-e122-4516-8d5a-f148e6fba888",
+    "originalUrl": "google.com",
+    "shortCode": "kollo",
+    "settings": {
+      "password": null,
+      "hasPassword": false,
+      "expiry": null,
+      "geoTargeting": [],
+      "deviceTargeting": {
+        "mobile": "",
+        "desktop": ""
+      }
+    },
+    "clicks": 1
+  },
+  {
+    "id": "eee9c0c8-73e6-4877-ab34-f02c42dcedb6",
+    "createdAt": "2026-04-22T17:56:43.180Z",
+    "updatedAt": "2026-04-22T17:57:11.804Z",
+    "userId": "5df07d4a-a24f-4ae8-bf4a-1555837e32e5",
+    "originalUrl": "google.com",
+    "shortCode": "poko",
+    "settings": {
+      "password": null,
+      "hasPassword": false,
+      "expiry": null,
+      "geoTargeting": [],
+      "deviceTargeting": {
+        "mobile": "",
+        "desktop": ""
+      }
+    },
+    "clicks": 1
+  },
+  {
+    "id": "271c4d88-9b41-4d65-82d6-710e68178f4a",
+    "createdAt": "2026-04-22T18:31:37.532Z",
+    "updatedAt": "2026-04-22T18:44:34.169Z",
+    "userId": "5df07d4a-a24f-4ae8-bf4a-1555837e32e5",
+    "originalUrl": "https://google.com",
+    "slug": "molo",
+    "uniqueId": "5qiNKNY",
+    "shortCode": "molo/5qiNKNY",
+    "settings": {
+      "password": null,
+      "hasPassword": false,
+      "expiry": null,
+      "geoTargeting": [],
+      "deviceTargeting": {
+        "mobile": "",
+        "desktop": ""
+      }
+    },
+    "clicks": 2
+  },
+  {
+    "id": "3fc889db-e923-4f68-b937-dc3fd358d80c",
+    "createdAt": "2026-04-23T10:58:37.742Z",
+    "updatedAt": "2026-04-23T11:06:53.727Z",
+    "userId": "128c67e6-e122-4516-8d5a-f148e6fba888",
+    "originalUrl": "https://google.com",
+    "slug": "265",
+    "uniqueId": "vIa8kxc",
+    "shortCode": "265/vIa8kxc",
+    "settings": {
+      "password": null,
+      "hasPassword": false,
+      "expiry": null,
+      "geoTargeting": [],
+      "deviceTargeting": {
+        "mobile": "",
+        "desktop": ""
+      }
+    },
+    "clicks": 4,
+    "status": "active",
+    "deletedAt": null
+  },
+  {
+    "id": "bfb91300-03aa-4da3-aa57-798440597460",
+    "createdAt": "2026-04-23T12:41:59.443Z",
+    "updatedAt": "2026-04-23T12:43:35.198Z",
+    "userId": "128c67e6-e122-4516-8d5a-f148e6fba888",
+    "originalUrl": "https://google.com",
+    "slug": "454",
+    "uniqueId": "d7xdeOU",
+    "shortCode": "454/d7xdeOU",
+    "settings": {
+      "password": null,
+      "hasPassword": false,
+      "expiry": null,
+      "geoTargeting": [],
+      "deviceTargeting": {
+        "mobile": "",
+        "desktop": "",
+        "tablet": ""
+      },
+      "smartRules": [],
+      "preview": {
+        "title": "hello",
+        "description": "help me",
+        "imageUrl": "https://picsum.photos/200/300"
+      },
+      "maxClicks": null
+    },
+    "clicks": 1,
+    "status": "active",
+    "deletedAt": null,
+    "lastActivityAt": "2026-04-23T12:43:35.181Z",
+    "lastKnownCountry": "Local",
+    "lastKnownCity": "Development"
+  }
+]

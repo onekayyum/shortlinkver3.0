@@ -1,16 +1,10 @@
 import axios from 'axios';
+import { normalizeApiBaseUrl } from '@/lib/url';
 
-const normalizeApiBaseUrl = (rawUrl?: string) => {
-  const fallback = 'http://localhost:5000/api';
-  if (!rawUrl) return fallback;
-
-  const trimmed = rawUrl.replace(/\/+$/, '');
-  if (trimmed.endsWith('/api')) return trimmed;
-  return `${trimmed}/api`;
-};
+export const API_BASE_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 
 const api = axios.create({
-  baseURL: normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL),
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },

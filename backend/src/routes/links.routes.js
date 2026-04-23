@@ -1,27 +1,27 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-const { Links } = require('../db/db');
-const { requireAuth } = require('../middleware/auth.middleware');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
+const { Links } = require('../db/db');
+const { requireAuth } = require('../middleware/auth.middleware');
+const {
+  isActiveLink,
+  isDomainBlocked,
+  getShortPath,
+  normalizeUrl,
+  sanitizeLinkForResponse
+} = require('../utils/link.utils');
+const { appendSystemLog } = require('../utils/system-log.utils');
 
 const router = express.Router();
 
-// Fallback simple ID generator if nanoid isn't available
 const generateShortId = (length = 6) => {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   let result = '';
-  for (let i = 0; i < length; i++) {
+  for (let i = 0; i < length; i += 1) {
     result += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return result;
-};
-
-const normalizeUrl = (value = '') => {
-  const trimmed = String(value).trim();
-  if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
 };
 
 const linkMutationLimiter = rateLimit({
@@ -30,21 +30,140 @@ const linkMutationLimiter = rateLimit({
   message: { error: 'Too many link update requests, please try again later.' }
 });
 
-const isActiveLink = (link) => !link.deletedAt && link.status !== 'deleted';
+const ensureValidUrl = async (value) => {
+  const normalized = normalizeUrl(value);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(normalized);
+  } catch (err) {
+    return { error: 'Valid URL is required' };
+  }
 
-const sanitizeLinkForResponse = (link) => ({
-  ...link,
-  status: !isActiveLink(link) ? 'deleted' : (link.settings?.hasPassword ? 'protected' : (link.settings?.expiry && new Date(link.settings.expiry) < new Date() ? 'expired' : 'active'))
-});
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    return { error: 'Valid URL is required' };
+  }
 
-// Get all links for the logged-in user
-router.get('/', requireAuth, (req, res) => {
+  if (await isDomainBlocked(parsedUrl.hostname)) {
+    return { error: 'This domain cannot be shortened' };
+  }
+
+  return { normalized, parsedUrl };
+};
+
+const normalizeArray = (value) => (Array.isArray(value) ? value : []);
+
+const buildSmartRules = (smartRules = []) =>
+  normalizeArray(smartRules)
+    .map((rule, index) => ({
+      id: rule.id || crypto.randomUUID(),
+      type: rule.type,
+      priority: Number(rule.priority ?? index),
+      enabled: rule.enabled !== false,
+      destinationUrl: rule.destinationUrl ? normalizeUrl(rule.destinationUrl) : '',
+      conditions: {
+        countries: normalizeArray(rule.conditions?.countries).map((item) => String(item).toUpperCase()),
+        devices: normalizeArray(rule.conditions?.devices).map((item) => String(item)),
+        startDate: rule.conditions?.startDate || null,
+        endDate: rule.conditions?.endDate || null,
+        startHour: Number(rule.conditions?.startHour ?? 0),
+        startMinute: Number(rule.conditions?.startMinute ?? 0),
+        endHour: Number(rule.conditions?.endHour ?? 23),
+        endMinute: Number(rule.conditions?.endMinute ?? 59),
+        daysOfWeek: normalizeArray(rule.conditions?.daysOfWeek).map((item) => Number(item))
+      }
+    }))
+    .filter((rule) => rule.type && rule.destinationUrl);
+
+const buildLinkSettings = ({
+  currentSettings = {},
+  password,
+  expiry,
+  geoTargeting,
+  deviceTargeting,
+  smartRules,
+  preview,
+  maxClicks
+}) => {
+  const nextSettings = {
+    password: currentSettings.password || null,
+    hasPassword: !!currentSettings.hasPassword,
+    expiry: currentSettings.expiry || null,
+    geoTargeting: normalizeArray(currentSettings.geoTargeting),
+    deviceTargeting: currentSettings.deviceTargeting || {},
+    smartRules: normalizeArray(currentSettings.smartRules),
+    preview: currentSettings.preview || { title: '', description: '', imageUrl: '' },
+    maxClicks: Number(currentSettings.maxClicks || 0) || null
+  };
+
+  if (password !== undefined) {
+    if (password) {
+      nextSettings.password = crypto.createHash('sha256').update(password).digest('hex');
+      nextSettings.hasPassword = true;
+    } else {
+      nextSettings.password = null;
+      nextSettings.hasPassword = false;
+    }
+  }
+
+  if (expiry !== undefined) {
+    if (expiry) {
+      const expiryDate = new Date(expiry);
+      if (Number.isNaN(expiryDate.getTime())) return { error: 'Expiry must be a valid date' };
+      nextSettings.expiry = expiry;
+    } else {
+      nextSettings.expiry = null;
+    }
+  }
+
+  if (geoTargeting !== undefined) {
+    nextSettings.geoTargeting = normalizeArray(geoTargeting)
+      .map((entry) => ({
+        country: String(entry.country || '').toUpperCase(),
+        url: entry.url ? normalizeUrl(entry.url) : ''
+      }))
+      .filter((entry) => entry.country && entry.url);
+  }
+
+  if (deviceTargeting !== undefined) {
+    nextSettings.deviceTargeting = typeof deviceTargeting === 'object' && deviceTargeting !== null
+      ? {
+          mobile: deviceTargeting.mobile ? normalizeUrl(deviceTargeting.mobile) : '',
+          desktop: deviceTargeting.desktop ? normalizeUrl(deviceTargeting.desktop) : '',
+          tablet: deviceTargeting.tablet ? normalizeUrl(deviceTargeting.tablet) : ''
+        }
+      : {};
+  }
+
+  if (smartRules !== undefined) {
+    nextSettings.smartRules = buildSmartRules(smartRules);
+  }
+
+  if (preview !== undefined) {
+    nextSettings.preview = {
+      title: String(preview?.title || '').trim(),
+      description: String(preview?.description || '').trim(),
+      imageUrl: preview?.imageUrl ? normalizeUrl(preview.imageUrl) : ''
+    };
+  }
+
+  if (maxClicks !== undefined) {
+    const parsedMaxClicks = Number(maxClicks || 0);
+    if (Number.isNaN(parsedMaxClicks) || parsedMaxClicks < 0) {
+      return { error: 'Expire after clicks must be a non-negative number' };
+    }
+    nextSettings.maxClicks = parsedMaxClicks > 0 ? parsedMaxClicks : null;
+  }
+
+  return { settings: nextSettings };
+};
+
+router.get('/', requireAuth, async (req, res) => {
   const { q = '', sortBy = 'time', order = 'desc', page = '1', limit = '50' } = req.query;
   const searchQuery = String(q).trim().toLowerCase();
   const pageNum = Math.max(parseInt(String(page), 10) || 1, 1);
   const limitNum = Math.min(Math.max(parseInt(String(limit), 10) || 50, 1), 100);
 
-  let userLinks = Links.find({ userId: req.user.id }).filter(isActiveLink);
+  let userLinks = (await Links.find({ userId: req.user.id })).filter(isActiveLink);
 
   if (searchQuery) {
     userLinks = userLinks.filter((link) => {
@@ -76,106 +195,114 @@ router.get('/', requireAuth, (req, res) => {
   });
 });
 
-router.get('/:id', requireAuth, (req, res) => {
-  const link = Links.findOne({ id: req.params.id, userId: req.user.id });
+router.get('/:id', requireAuth, async (req, res) => {
+  const link = await Links.findOne({ id: req.params.id, userId: req.user.id });
   if (!link || !isActiveLink(link)) return res.status(404).json({ error: 'Link not found' });
   res.json({ link: sanitizeLinkForResponse(link) });
 });
 
-// Create a new short link
-router.post('/', requireAuth, [
-  body('originalUrl').trim().notEmpty().withMessage('Valid URL is required')
-], linkMutationLimiter, (req, res) => {
+router.post('/', requireAuth, [body('originalUrl').trim().notEmpty().withMessage('Valid URL is required')], linkMutationLimiter, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
-  const { originalUrl, customSlug, password, expiry, geoTargeting, deviceTargeting } = req.body;
-  const normalizedOriginalUrl = normalizeUrl(originalUrl);
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(normalizedOriginalUrl);
-  } catch (err) {
-    return res.status(400).json({ error: 'Valid URL is required' });
-  }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-    return res.status(400).json({ error: 'Valid URL is required' });
-  }
+  const {
+    originalUrl,
+    customSlug,
+    password,
+    expiry,
+    geoTargeting,
+    deviceTargeting,
+    smartRules,
+    preview,
+    maxClicks
+  } = req.body;
+
+  const validatedUrl = await ensureValidUrl(originalUrl);
+  if (validatedUrl.error) return res.status(400).json({ error: validatedUrl.error });
 
   const slug = typeof customSlug === 'string' ? customSlug.trim() : '';
   if (slug && !/^[a-zA-Z0-9-]{2,50}$/.test(slug)) {
     return res.status(400).json({ error: 'Custom slug can only include letters, numbers, and hyphens' });
   }
   if (slug) {
-    const existing = Links.find({ userId: req.user.id }).find((l) => isActiveLink(l) && (l.slug || '') === slug);
+    const existing = (await Links.find({ userId: req.user.id })).find((entry) => isActiveLink(entry) && (entry.slug || '') === slug);
     if (existing) {
       return res.status(400).json({ error: 'Custom slug already exists for your account' });
     }
   }
 
-  // Generate unique ID (6–8 chars). We use 7 chars for compact uniqueness.
   let uniqueId = '';
   let isUnique = false;
   while (!isUnique) {
     uniqueId = generateShortId(7);
-    if (!Links.findOne({ uniqueId }) && !Links.findOne({ shortCode: uniqueId })) {
+    if (!(await Links.findOne({ uniqueId })) && !(await Links.findOne({ shortCode: uniqueId }))) {
       isUnique = true;
     }
   }
-  const shortCode = slug ? `${slug}/${uniqueId}` : uniqueId;
 
-  // Hash password if provided for link protection
-  let hashedPassword = null;
-  if (password) {
-    // Using simple SHA-256 for link password just to avoid plain text. Bcrypt could also be used.
-    hashedPassword = crypto.createHash('sha256').update(password).digest('hex');
-  }
+  const settingsResult = buildLinkSettings({
+    password,
+    expiry,
+    geoTargeting,
+    deviceTargeting,
+    smartRules,
+    preview,
+    maxClicks
+  });
+  if (settingsResult.error) return res.status(400).json({ error: settingsResult.error });
 
-  const newLink = Links.create({
+  const shortCode = slug ? `${slug}/-/${uniqueId}` : uniqueId;
+  const newLink = await Links.create({
     userId: req.user.id,
-    originalUrl: normalizedOriginalUrl,
+    originalUrl: validatedUrl.normalized,
     slug: slug || null,
     uniqueId,
     shortCode,
-    settings: {
-      password: hashedPassword,
-      hasPassword: !!password,
-      expiry: expiry || null,
-      geoTargeting: geoTargeting || [], // Array of { country: 'US', url: '...' }
-      deviceTargeting: deviceTargeting || {} // { mobile: '...', desktop: '...' }
-    },
+    settings: settingsResult.settings,
     clicks: 0,
     status: 'active',
     deletedAt: null
   });
 
+  await appendSystemLog({
+    type: 'link_creation',
+    level: 'info',
+    message: 'Link created',
+    userId: req.user.id,
+    linkId: newLink.id,
+    shortCode
+  });
+
   res.status(201).json({ link: sanitizeLinkForResponse(newLink) });
 });
 
-// Edit a link
 router.put('/:id', requireAuth, [
   body('originalUrl').optional({ checkFalsy: true }).trim().notEmpty().withMessage('Valid URL is required'),
-  body('customSlug').optional({ nullable: true }),
-], linkMutationLimiter, (req, res) => {
-  const link = Links.findOne({ id: req.params.id, userId: req.user.id });
+  body('customSlug').optional({ nullable: true })
+], linkMutationLimiter, async (req, res) => {
+  const link = await Links.findOne({ id: req.params.id, userId: req.user.id });
   if (!link || !isActiveLink(link)) {
     return res.status(404).json({ error: 'Link not found' });
   }
 
-  const { originalUrl, customSlug, password, expiry, geoTargeting, deviceTargeting } = req.body;
+  const {
+    originalUrl,
+    customSlug,
+    password,
+    expiry,
+    geoTargeting,
+    deviceTargeting,
+    smartRules,
+    preview,
+    maxClicks
+  } = req.body;
+
   const update = {};
 
   if (typeof originalUrl === 'string' && originalUrl.trim()) {
-    const normalizedOriginalUrl = normalizeUrl(originalUrl);
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(normalizedOriginalUrl);
-    } catch (err) {
-      return res.status(400).json({ error: 'Valid URL is required' });
-    }
-    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-      return res.status(400).json({ error: 'Valid URL is required' });
-    }
-    update.originalUrl = normalizedOriginalUrl;
+    const validatedUrl = await ensureValidUrl(originalUrl);
+    if (validatedUrl.error) return res.status(400).json({ error: validatedUrl.error });
+    update.originalUrl = validatedUrl.normalized;
   }
 
   if (customSlug !== undefined) {
@@ -183,68 +310,68 @@ router.put('/:id', requireAuth, [
     if (slug && !/^[a-zA-Z0-9-]{2,50}$/.test(slug)) {
       return res.status(400).json({ error: 'Custom slug can only include letters, numbers, and hyphens' });
     }
-    const existing = Links.find({ userId: req.user.id }).find((l) => l.id !== link.id && isActiveLink(l) && (l.slug || '') === slug);
+    const existing = (await Links.find({ userId: req.user.id })).find((entry) => entry.id !== link.id && isActiveLink(entry) && (entry.slug || '') === slug);
     if (existing) {
       return res.status(400).json({ error: 'Custom slug already exists for your account' });
     }
 
-    // Safe rotation: when slug changes, rotate unique ID so old short URL stops resolving.
     const hasSlugChanged = (link.slug || '') !== slug;
     if (hasSlugChanged) {
       let uniqueId = '';
       let isUnique = false;
       while (!isUnique) {
         uniqueId = generateShortId(7);
-        if (!Links.findOne({ uniqueId }) && !Links.findOne({ shortCode: uniqueId })) {
+        if (!(await Links.findOne({ uniqueId })) && !(await Links.findOne({ shortCode: uniqueId }))) {
           isUnique = true;
         }
       }
       update.slug = slug || null;
       update.uniqueId = uniqueId;
-      update.shortCode = slug ? `${slug}/${uniqueId}` : uniqueId;
+      update.shortCode = getShortPath({ slug, uniqueId });
     }
   }
 
-  const nextSettings = { ...(link.settings || {}) };
-  if (password !== undefined) {
-    if (password) {
-      nextSettings.password = crypto.createHash('sha256').update(password).digest('hex');
-      nextSettings.hasPassword = true;
-    } else {
-      nextSettings.password = null;
-      nextSettings.hasPassword = false;
-    }
-  }
-  if (expiry !== undefined) {
-    if (expiry) {
-      const expiryDate = new Date(expiry);
-      if (Number.isNaN(expiryDate.getTime())) {
-        return res.status(400).json({ error: 'Expiry must be a valid date' });
-      }
-      nextSettings.expiry = expiry;
-    } else {
-      nextSettings.expiry = null;
-    }
-  }
-  if (geoTargeting !== undefined) nextSettings.geoTargeting = Array.isArray(geoTargeting) ? geoTargeting : [];
-  if (deviceTargeting !== undefined) nextSettings.deviceTargeting = typeof deviceTargeting === 'object' && deviceTargeting !== null ? deviceTargeting : {};
-  update.settings = nextSettings;
+  const settingsResult = buildLinkSettings({
+    currentSettings: link.settings || {},
+    password,
+    expiry,
+    geoTargeting,
+    deviceTargeting,
+    smartRules,
+    preview,
+    maxClicks
+  });
+  if (settingsResult.error) return res.status(400).json({ error: settingsResult.error });
+  update.settings = settingsResult.settings;
 
-  const updated = Links.updateOne({ id: link.id, userId: req.user.id }, update);
+  const updated = await Links.updateOne({ id: link.id, userId: req.user.id }, update);
+  await appendSystemLog({
+    type: 'link_creation',
+    level: 'info',
+    message: 'Link updated',
+    userId: req.user.id,
+    linkId: link.id
+  });
   res.json({ link: sanitizeLinkForResponse(updated) });
 });
 
-// Delete a link
-router.delete('/:id', requireAuth, (req, res) => {
-  const link = Links.findOne({ id: req.params.id, userId: req.user.id });
-  
+router.delete('/:id', requireAuth, async (req, res) => {
+  const link = await Links.findOne({ id: req.params.id, userId: req.user.id });
+
   if (!link || !isActiveLink(link)) {
     return res.status(404).json({ error: 'Link not found' });
   }
 
-  Links.updateOne({ id: req.params.id, userId: req.user.id }, {
+  await Links.updateOne({ id: req.params.id, userId: req.user.id }, {
     status: 'deleted',
     deletedAt: new Date().toISOString()
+  });
+  await appendSystemLog({
+    type: 'link_creation',
+    level: 'warn',
+    message: 'Link deleted',
+    userId: req.user.id,
+    linkId: req.params.id
   });
   res.json({ message: 'Link deleted successfully' });
 });

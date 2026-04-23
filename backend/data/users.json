@@ -1,1 +1,28 @@
-[]
+[
+  {
+    "id": "128c67e6-e122-4516-8d5a-f148e6fba888",
+    "createdAt": "2026-04-22T17:48:37.419Z",
+    "updatedAt": "2026-04-22T17:48:37.419Z",
+    "username": "admin",
+    "password": "$2b$10$zwXGWZ8bQnc6H0vgMMth2OCZ5yGTjb7/gKOY15ilTTJf3fDVDzn2C",
+    "role": "admin",
+    "apiKey": "9a3ecb10-cb26-46d6-be6e-30aa7cbe1250",
+    "settings": {
+      "defaultLinkSettings": {}
+    },
+    "status": "active"
+  },
+  {
+    "id": "5df07d4a-a24f-4ae8-bf4a-1555837e32e5",
+    "createdAt": "2026-04-22T17:56:16.838Z",
+    "updatedAt": "2026-04-22T18:33:07.083Z",
+    "username": "jodhpurking",
+    "password": "$2b$10$.XVmzL.jdedziyMjRAwfBOWcNGk3YCx7H.Xo/Gmj.aer.cZYkgBju",
+    "role": "user",
+    "apiKey": "1c1030d6-8072-439e-a4ef-c09795a88bc1",
+    "settings": {
+      "defaultLinkSettings": {}
+    },
+    "status": "active"
+  }
+]

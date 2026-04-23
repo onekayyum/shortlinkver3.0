@@ -4,6 +4,8 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const dotenv = require('dotenv');
+const { initDatabase } = require('./db/db');
+const { appendSystemLog } = require('./utils/system-log.utils');
 
 dotenv.config();
 
@@ -28,17 +30,35 @@ app.use('/api', generalLimiter);
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/links', require('./routes/links.routes'));
 app.use('/api/analytics', require('./routes/analytics.routes'));
+app.use('/api/bio', require('./routes/bio.routes'));
 app.use('/api/admin', require('./routes/admin.routes'));
 
 // Redirect Route (Short link resolution)
 app.use('/', require('./routes/redirect.routes'));
 
 // Error handling
-app.use((err, req, res, next) => {
+app.use(async (err, req, res, next) => {
   console.error(err.stack);
+  await appendSystemLog({
+    type: 'error',
+    level: 'error',
+    message: err.message || 'Unhandled server error',
+    path: req.originalUrl,
+    method: req.method
+  });
   res.status(500).json({ error: 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await initDatabase();
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error('Failed to start server', error);
+    process.exit(1);
+  }
+};
+
+startServer();

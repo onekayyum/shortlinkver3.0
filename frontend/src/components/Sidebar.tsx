@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Link as LinkIcon, Settings, ShieldAlert, LogOut, BookOpenText } from 'lucide-react';
+import { LayoutDashboard, Link as LinkIcon, Settings, ShieldAlert, LogOut, BookOpenText, PanelsTopLeft } from 'lucide-react';
 import { useAuthStore } from '@/lib/store';
 import clsx from 'clsx';
 
@@ -12,6 +12,7 @@ export default function Sidebar() {
   const navItems = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Links', href: '/links', icon: LinkIcon },
+    { name: 'Bio Pages', href: '/bio-pages', icon: PanelsTopLeft },
     { name: 'API', href: '/api', icon: BookOpenText },
     { name: 'Settings', href: '/settings', icon: Settings },
   ];

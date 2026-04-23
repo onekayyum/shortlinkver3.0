@@ -4,7 +4,23 @@ import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import api from '@/lib/api';
 import { toast } from 'react-hot-toast';
-import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Cell, BarChart, Bar } from 'recharts';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
+import AnalyticsHeatmap from './AnalyticsHeatmap';
+
+const COLORS = ['#3b82f6', '#22c55e', '#f97316', '#a855f7', '#14b8a6', '#facc15'];
 
 export default function LinkStatsModal({ linkId, onClose }: { linkId: string; onClose: () => void }) {
   const [range, setRange] = useState('7d');
@@ -16,7 +32,7 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
       setLoading(true);
       const res = await api.get(`/analytics/${linkId}?range=${range}`);
       setData(res.data);
-    } catch (err) {
+    } catch {
       toast.error('Failed to load link analytics');
     } finally {
       setLoading(false);
@@ -39,9 +55,9 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
 
         <div className="p-6 overflow-y-auto space-y-6">
           <div className="flex items-center gap-2">
-            {['7d', '30d', '90d', '1y'].map((r) => (
-              <button key={r} onClick={() => setRange(r)} className={`px-3 py-1.5 rounded-lg text-sm ${range === r ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground'}`}>
-                {r}
+            {['7d', '30d', '90d', '1y'].map((value) => (
+              <button key={value} onClick={() => setRange(value)} className={`px-3 py-1.5 rounded-lg text-sm ${range === value ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground'}`}>
+                {value}
               </button>
             ))}
           </div>
@@ -50,9 +66,10 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
             <div className="h-72 flex items-center justify-center"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div></div>
           ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="bg-secondary/30 rounded-xl p-4"><p className="text-xs text-muted-foreground">Total Clicks</p><p className="text-2xl font-bold">{data?.totalClicks || 0}</p></div>
                 <div className="bg-secondary/30 rounded-xl p-4"><p className="text-xs text-muted-foreground">Unique Clicks</p><p className="text-2xl font-bold">{data?.uniqueClicks || 0}</p></div>
+                <div className="bg-secondary/30 rounded-xl p-4"><p className="text-xs text-muted-foreground">Repeat Clicks</p><p className="text-2xl font-bold">{data?.repeatClicks || 0}</p></div>
                 <div className="bg-secondary/30 rounded-xl p-4"><p className="text-xs text-muted-foreground">Last Activity</p><p className="text-sm font-medium">{data?.lastActivity ? new Date(data.lastActivity).toLocaleString() : 'N/A'}</p></div>
               </div>
 
@@ -71,6 +88,11 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
                 </div>
               </div>
 
+              <div className="bg-secondary/20 border border-border rounded-xl p-4">
+                <h4 className="font-semibold mb-4">Click Heatmap</h4>
+                <AnalyticsHeatmap data={data?.heatmap || []} />
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div className="bg-secondary/20 border border-border rounded-xl p-4">
                   <h4 className="font-semibold mb-3">Devices</h4>
@@ -78,8 +100,8 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie data={data?.devices || []} dataKey="value" nameKey="name" outerRadius={80}>
-                          {(data?.devices || []).map((_: any, i: number) => (
-                            <Cell key={i} fill={['#3b82f6', '#22c55e', '#a855f7', '#f97316'][i % 4]} />
+                          {(data?.devices || []).map((_: any, index: number) => (
+                            <Cell key={index} fill={COLORS[index % COLORS.length]} />
                           ))}
                         </Pie>
                         <Tooltip />
@@ -89,12 +111,12 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
                 </div>
 
                 <div className="bg-secondary/20 border border-border rounded-xl p-4 lg:col-span-2">
-                  <h4 className="font-semibold mb-3">Countries</h4>
+                  <h4 className="font-semibold mb-3">Country + City</h4>
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data?.countries || []}>
+                      <BarChart data={(data?.locations || []).slice(0, 8)}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#2a2e36" />
-                        <XAxis dataKey="name" />
+                        <XAxis dataKey="name" hide />
                         <YAxis />
                         <Tooltip />
                         <Bar dataKey="value" fill="#22c55e" />
@@ -104,16 +126,47 @@ export default function LinkStatsModal({ linkId, onClose }: { linkId: string; on
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-secondary/20 border border-border rounded-xl p-4">
+                  <h4 className="font-semibold mb-3">Referrer Sources</h4>
+                  <div className="h-56">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={data?.referrers || []} dataKey="value" nameKey="name" outerRadius={80}>
+                          {(data?.referrers || []).map((_: any, index: number) => (
+                            <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-secondary/20 border border-border rounded-xl p-4">
+                  <h4 className="font-semibold mb-3">Top Countries</h4>
+                  <div className="space-y-2">
+                    {(data?.topCountries || []).map((item: any) => (
+                      <div key={item.name} className="flex items-center justify-between text-sm rounded-lg bg-card/50 px-3 py-2">
+                        <span>{item.name}</span>
+                        <span className="text-muted-foreground">{item.value}</span>
+                      </div>
+                    ))}
+                    {(data?.topCountries || []).length === 0 && <p className="text-sm text-muted-foreground">No country data yet.</p>}
+                  </div>
+                </div>
+              </div>
+
               <div className="bg-secondary/20 border border-border rounded-xl p-4">
-                <h4 className="font-semibold mb-3">Referrers</h4>
+                <h4 className="font-semibold mb-3">Top Referrers</h4>
                 <div className="space-y-2">
-                  {(data?.referrers || []).map((item: any) => (
-                    <div key={item.name} className="flex items-center justify-between text-sm">
+                  {(data?.topReferrers || []).map((item: any) => (
+                    <div key={item.name} className="flex items-center justify-between text-sm rounded-lg bg-card/50 px-3 py-2">
                       <span>{item.name}</span>
                       <span className="text-muted-foreground">{item.value} ({item.percent || 0}%)</span>
                     </div>
                   ))}
-                  {(data?.referrers || []).length === 0 && <p className="text-sm text-muted-foreground">No referrer data yet.</p>}
+                  {(data?.topReferrers || []).length === 0 && <p className="text-sm text-muted-foreground">No referrer data yet.</p>}
                 </div>
               </div>
             </>

@@ -5,6 +5,7 @@ const { body, validationResult } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const { Users } = require('../db/db');
 const { requireAuth } = require('../middleware/auth.middleware');
+const { appendSystemLog } = require('../utils/system-log.utils');
 const crypto = require('crypto');
 const uuidv4 = () => crypto.randomUUID();
 
@@ -34,7 +35,8 @@ router.post('/signup', authLimiter, [
   const { username, password } = req.body;
   console.log(`[auth][signup][${requestId}] Signup attempt`, { username });
 
-  if (Users.findOne({ username })) {
+  if (await Users.findOne({ username })) {
+    await appendSystemLog({ type: 'login', level: 'warn', message: 'Signup failed: username exists', username });
     console.warn(`[auth][signup][${requestId}] Username already exists`, { username });
     return res.status(400).json({ error: 'Username already exists' });
   }
@@ -42,9 +44,10 @@ router.post('/signup', authLimiter, [
   const hashedPassword = await bcrypt.hash(password, 10);
   
   // Create first user as admin, others as user
-  const isFirstUser = Users.find().length === 0;
+  const allUsers = await Users.find();
+  const isFirstUser = allUsers.length === 0;
   
-  const newUser = Users.create({
+  const newUser = await Users.create({
     username,
     password: hashedPassword,
     role: isFirstUser ? 'admin' : 'user',
@@ -62,6 +65,7 @@ router.post('/signup', authLimiter, [
   delete userResponse.password;
 
   console.log(`[auth][signup][${requestId}] Signup success`, { userId: newUser.id, username });
+  await appendSystemLog({ type: 'login', level: 'info', message: 'User signup', userId: newUser.id, username });
   res.status(201).json({ token, user: userResponse });
 });
 
@@ -82,8 +86,9 @@ router.post('/login', authLimiter, [
   const { username, password } = req.body;
   console.log(`[auth][login][${requestId}] Login attempt`, { username });
 
-  const user = Users.findOne({ username });
+  const user = await Users.findOne({ username });
   if (!user) {
+    await appendSystemLog({ type: 'login', level: 'warn', message: 'Login failed: user not found', username });
     console.warn(`[auth][login][${requestId}] User not found`, { username });
     return res.status(401).json({ error: 'Invalid username or password' });
   }
@@ -100,11 +105,12 @@ router.post('/login', authLimiter, [
     isMatch = password === user.password;
     if (isMatch) {
       const migratedHash = await bcrypt.hash(password, 10);
-      Users.updateOne({ id: user.id }, { password: migratedHash });
+      await Users.updateOne({ id: user.id }, { password: migratedHash });
       console.warn(`[auth][login][${requestId}] Migrated legacy password hash`, { userId: user.id });
     }
   }
   if (!isMatch) {
+    await appendSystemLog({ type: 'login', level: 'warn', message: 'Login failed: password mismatch', username, userId: user.id });
     console.warn(`[auth][login][${requestId}] Password mismatch`, { username, userId: user.id });
     return res.status(401).json({ error: 'Invalid username or password' });
   }
@@ -115,6 +121,7 @@ router.post('/login', authLimiter, [
   delete userResponse.password;
 
   console.log(`[auth][login][${requestId}] Login success`, { userId: user.id, username });
+  await appendSystemLog({ type: 'login', level: 'info', message: 'Login success', userId: user.id, username });
   res.json({ token, user: userResponse });
 });
 
@@ -125,9 +132,9 @@ router.get('/me', requireAuth, (req, res) => {
 });
 
 // Refresh API Key
-router.post('/apikey/refresh', requireAuth, (req, res) => {
+router.post('/apikey/refresh', requireAuth, async (req, res) => {
   const newApiKey = uuidv4();
-  Users.updateOne({ id: req.user.id }, { apiKey: newApiKey });
+  await Users.updateOne({ id: req.user.id }, { apiKey: newApiKey });
   res.json({ apiKey: newApiKey });
 });
 
